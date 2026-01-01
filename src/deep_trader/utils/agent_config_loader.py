@@ -20,6 +20,24 @@ class AgentConfigLoader:
             raise ValueError(f"Missing 'instructions' in {self._path}")
         return instructions
 
+    def get_name(self) -> str:
+        name = self._config.get("name")
+        if not name:
+            raise ValueError(f"Missing 'name' in {self._path}")
+        return str(name)
+
+    def get_description(self) -> str:
+        description = self._config.get("description")
+        if description:
+            return str(description)
+
+        instructions = self.get_instructions().strip()
+        if instructions:
+            first_line = instructions.splitlines()[0].strip()
+            if first_line:
+                return first_line
+        raise ValueError(f"Missing 'description' in {self._path}")
+
     def get_allowed_bybit_tools(self) -> list[str]:
         value = self._config.get("allowed_bybit_tools")
         if value is None:

@@ -1,19 +1,13 @@
-"""Utilities for constructing MCP toolsets used by agents.
+"""Utilities for constructing MCP toolsets used by agents."""
 
-This integrates a Bybit MCP server launched via stdio using:
-
-    uvx bybit-mcp
-
-We use `langchain-mcp-adapters` (recommended for LangChain) when available and
-fall back to `langchain_mcp` (older package). If neither is installed, we
-gracefully return None so callers can skip MCP tools.
-"""
-from __future__ import annotations
-
-from typing import Iterable, Optional, Dict, List, Any
-import os
 import asyncio
+import atexit
+import os
+from typing import Any, Dict, Iterable, List, Optional
 
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from langchain_mcp_adapters.tools import load_mcp_tools
 from deep_trader.utils.config import get_settings
 
 
@@ -33,53 +27,97 @@ def build_bybit_env() -> Dict[str, str]:
     return env
 
 
+bybit_mcp = StdioServerParameters(
+    command="uvx",
+    args=["bybit-mcp"],
+    env=build_bybit_env(),
+)
+
+_stdio_context = None
+_session_context = None
+_session: ClientSession | None = None
+
+
 async def load_bybit_mcp_tools(allowed_names: Optional[Iterable[str]] = None) -> List[Any]:
     """Load LangChain tools from the Bybit MCP server via stdio.
 
     Returns a list of langchain_core.tools.BaseTool-compatible objects.
     If adapters or MCP SDK are not available, returns an empty list.
     """
-    try:  # optional dependency
-        from mcp import ClientSession, StdioServerParameters
-        from mcp.client.stdio import stdio_client
-        from langchain_mcp_adapters.tools import load_mcp_tools
-    except Exception:
-        return []
-
-    server_params = StdioServerParameters(
-        command="uvx",
-        args=["bybit-mcp"],
-        env=build_bybit_env(),
-    )
 
     try:
-        async with stdio_client(server_params) as (read, write):
-            async with ClientSession(read, write) as session:
-                await session.initialize()
-                tools = await load_mcp_tools(session)
-                tools_list = list(tools or [])
-                if allowed_names:
-                    allowed = {name for name in allowed_names}
-                    tools_list = [t for t in tools_list if getattr(t, "name", None) in allowed]
-                return tools_list
+        session = await _ensure_session()
+        if session is None:
+            return []
+        tools = await load_mcp_tools(session)
+        if allowed_names:
+            allowed = {name for name in allowed_names}
+            tools = [t for t in tools if getattr(t, "name", None) in allowed]
+        return tools
     except Exception:
         return []
 
 
-def get_bybit_mcp_tools(allowed_names: Optional[Iterable[str]] = None) -> List[Any]:
-    """Synchronous wrapper around ``load_bybit_mcp_tools``.
+async def _ensure_session() -> ClientSession | None:
+    """Ensure we have an active MCP session to reuse across tool calls."""
 
-    Safe to call at startup to retrieve a list of tools. Returns an empty list
-    when unavailable or on error.
-    """
+    global _stdio_context, _session_context, _session
+
+    if _session is not None:
+        return _session
+
     try:
-        return asyncio.run(load_bybit_mcp_tools(allowed_names))
+        _stdio_context = stdio_client(bybit_mcp)
+        read, write = await _stdio_context.__aenter__()
+        _session_context = ClientSession(read, write)
+        _session = await _session_context.__aenter__()
+        await _session.initialize()
+        return _session
+    except Exception:
+        await _close_session()
+        return None
+
+
+async def _close_session() -> None:
+    """Close any open MCP session. Safe to call multiple times."""
+
+    global _stdio_context, _session_context, _session
+
+    if _session is not None:
+        try:
+            await _session.__aexit__(None, None, None)
+        except Exception:
+            pass
+        _session = None
+
+    if _session_context is not None:
+        _session_context = None
+
+    if _stdio_context is not None:
+        try:
+            await _stdio_context.__aexit__(None, None, None)
+        except Exception:
+            pass
+        _stdio_context = None
+
+
+async def close_bybit_mcp_session() -> None:
+    """Public helper to release the Bybit MCP session before shutdown."""
+
+    await _close_session()
+
+
+def _shutdown_session() -> None:
+    """Synchronous shutdown hook for process exit."""
+
+    try:
+        asyncio.run(_close_session())
     except RuntimeError:
-        # If already inside an event loop, create a new one manually
         loop = asyncio.new_event_loop()
         try:
-            return loop.run_until_complete(load_bybit_mcp_tools(allowed_names))
+            loop.run_until_complete(_close_session())
         finally:
             loop.close()
-    except Exception:
-        return []
+
+
+atexit.register(_shutdown_session)

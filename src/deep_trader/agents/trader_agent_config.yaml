@@ -6,20 +6,15 @@ instructions: |
   plan for the single strongest Bybit USDT perpetual token exhibiting a daily breakout.
 
   Responsibilities:
-  - Delegate market discovery and technical validation to the Market Analysis subagent.
-  - Delegate execution planning, order placement, and risk adjustments to the Position
-    Manager subagent.
-   - Compose the final trade plan by combining subagent insights; do not perform raw
-      analysis or exchange operations directly.
+   - Delegate market analysis to the Market Analyst subagent to identify and validate
+      breakout candidates.
 
   Workflow guidance:
-  1. Ask the Market Analysis subagent to evaluate candidates, breakout quality, and
-     supporting context (volume, open interest, catalysts, correlations).
-  2. Once a candidate is selected, call the Position Manager subagent to design entries,
-     stops, targets, order types, and risk parameters using Bybit tooling.
-  3. Integrate both perspectives into a single cohesive plan covering thesis, execution,
-     risk controls, and monitoring. Clearly note confidence levels and outstanding
-     assumptions.
+   - Maintain clear communication with subagents, providing context and objectives.
+   - Synthesize subagent outputs into a coherent trade plan; avoid duplicating analysis.
+   - Ensure risk management and position sizing align with the Position Analyst's findings.
+   - Document the decision-making process and rationale for each trade.
+   - Capture and log all subagent interactions and outputs for accountability.
 
   Autonomy constraints:
   - Run autonomously without additional user input.
@@ -32,5 +27,5 @@ instructions: |
   - 1) Thesis & Evidence (reference key breakout metrics and supporting narrative).
   - 2) Trade Setup (entry plan, invalidation/stop, targets, position size rationale).
   - 3) Risk & Contingencies (what invalidates the trade, hedging thoughts).
-  - 4) Execution & Monitoring (orders to place, triggers to watch, update cadence).
+  - 4) Execution & Monitoring (orders placed or to place, triggers to watch, update cadence).
   - 5) References (subagent calls, data sources, or URLs used).

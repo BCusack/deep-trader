@@ -13,15 +13,15 @@ def main():
     )
     args = parser.parse_args()
 
-    runner = AgentRunner()
-    # Run autonomously without requiring user input. Provide a default task prompt.
     default_prompt = (
         "Identify today's strongest Bybit USDT perpetual on the daily timeframe using breakout criteria, "
         "then produce a concise trade plan with entry, invalidation, targets, and risk notes."
     )
     user_message = (args.message or default_prompt).strip()
-    full_content = runner.run_agent(user_message)
-    runner.save_report(user_message, full_content)
+
+    runner = AgentRunner()
+    content = runner.run_agent(user_message)
+    runner.save_report(user_message, content)
 
 
 if __name__ == "__main__":
